@@ -56,7 +56,7 @@ Example facts (use synthetic data in development):
 
 The dashboard should call this API through a same-origin gateway, send the access token in `Authorization: Bearer`, and use the returned inquiry `version` as `If-Match` on updates. The intake API intentionally rejects unknown fields such as diagnoses and clinical notes. Store only the compliance fingerprint, ruleset version, decision, finding IDs, reviewer, and final disposition unless counsel and the security/privacy team approve a documented necessity.
 
-The default `MemoryStore` is development-only. Production deployments must implement the same repository interface against PostgreSQL using `migrations/001_initial.sql`, set `app.agency_id` inside every transaction, and connect with a database role that cannot bypass row-level security.
+The default `MemoryStore` is development-only. Set `DATABASE_URL` to activate `PostgresStore`. Apply `migrations/001_initial.sql` first, and connect with a database role that does not own the tables, is not a superuser, and cannot bypass row-level security. The repository sets `app.agency_id` inside every transaction before querying tenant data.
 
 Before production use, complete a HIPAA security risk analysis, determine covered-entity/business-associate roles, execute required agreements, establish retention and incident-response policies, conduct Iowa counsel review, and validate each rule against the provider type, waiver, MCO contract, and current manuals.
 

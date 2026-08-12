@@ -1,11 +1,12 @@
 import http from "node:http";
 import { createHandler } from "./api.js";
 import { MemoryStore } from "./store.js";
+import { PostgresStore } from "./postgres-store.js";
 
 const port = Number.parseInt(process.env.PORT || "8787", 10);
 
-export function createServer() {
-  return http.createServer(createHandler({ store: new MemoryStore(), authSecret: process.env.CAREFLOW_AUTH_SECRET || "" }));
+export function createServer(store = process.env.DATABASE_URL ? PostgresStore.fromConnectionString(process.env.DATABASE_URL) : new MemoryStore()) {
+  return http.createServer(createHandler({ store, authSecret: process.env.CAREFLOW_AUTH_SECRET || "" }));
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file:///${process.argv[1].replaceAll("\\", "/")}`).href) {

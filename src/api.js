@@ -45,34 +45,34 @@ export function createHandler({ store, authSecret }) {
       if (req.method === "POST" && url.pathname === "/v1/compliance/evaluations") {
         requireRole(claims, ["admin", "compliance", "case_manager"]);
         const result = evaluateCompliance(await body(req));
-        store.audit(claims.agencyId, claims.sub, "compliance.evaluated", "evaluation", result.evaluationFingerprint, { decision: result.decision, ruleIds: result.findings.map(x => x.ruleId) });
+        await store.audit(claims.agencyId, claims.sub, "compliance.evaluated", "evaluation", result.evaluationFingerprint, { decision: result.decision, ruleIds: result.findings.map(x => x.ruleId) });
         return send(res, 200, result, requestId);
       }
       if (req.method === "GET" && url.pathname === "/v1/inquiries") {
         requireRole(claims, ["admin", "intake", "case_manager", "compliance"]);
         const limit = Math.min(100, Math.max(1, Number.parseInt(url.searchParams.get("limit") || "50", 10) || 50));
-        return send(res, 200, store.listInquiries(claims.agencyId, { status: url.searchParams.get("status") || undefined, cursor: url.searchParams.get("cursor") || undefined, limit }), requestId);
+        return send(res, 200, await store.listInquiries(claims.agencyId, { status: url.searchParams.get("status") || undefined, cursor: url.searchParams.get("cursor") || undefined, limit }), requestId);
       }
       if (req.method === "POST" && url.pathname === "/v1/inquiries") {
         requireRole(claims, ["admin", "intake"]);
-        return send(res, 201, store.createInquiry(claims.agencyId, sanitizedInquiry(await body(req)), claims.sub), requestId);
+        return send(res, 201, await store.createInquiry(claims.agencyId, sanitizedInquiry(await body(req)), claims.sub), requestId);
       }
       const match = url.pathname.match(/^\/v1\/inquiries\/([0-9a-f-]+)$/i);
       if (match && req.method === "GET") {
         requireRole(claims, ["admin", "intake", "case_manager", "compliance"]);
-        const found = store.getInquiry(claims.agencyId, match[1]);
+        const found = await store.getInquiry(claims.agencyId, match[1]);
         return found ? send(res, 200, found, requestId) : send(res, 404, { error: "not_found" }, requestId);
       }
       if (match && req.method === "PATCH") {
         requireRole(claims, ["admin", "intake", "case_manager"]);
         const expected = Number.parseInt(req.headers["if-match"] || "", 10);
         if (!Number.isInteger(expected)) throw Object.assign(new Error("If-Match version header is required"), { status: 428 });
-        const found = store.updateInquiry(claims.agencyId, match[1], expected, sanitizedInquiry(await body(req), true), claims.sub);
+        const found = await store.updateInquiry(claims.agencyId, match[1], expected, sanitizedInquiry(await body(req), true), claims.sub);
         return found ? send(res, 200, found, requestId) : send(res, 404, { error: "not_found" }, requestId);
       }
       if (req.method === "GET" && url.pathname === "/v1/audit-events") {
         requireRole(claims, ["admin", "compliance"]);
-        return send(res, 200, { items: store.listAudit(claims.agencyId) }, requestId);
+        return send(res, 200, { items: await store.listAudit(claims.agencyId) }, requestId);
       }
       return send(res, 404, { error: "not_found" }, requestId);
     } catch (error) { return send(res, error.status || 500, { error: error.status ? error.message : "internal_error" }, requestId); }
