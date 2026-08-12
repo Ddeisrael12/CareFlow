@@ -1,6 +1,6 @@
-# CareFlow Iowa Compliance Agent
+# CareFlow Iowa Backend and Compliance Agent
 
-Deterministic compliance decision-support for Iowa Medicaid and HCBS workflows. It evaluates structured attestations, cites versioned authorities, and always requires a qualified human decision.
+An agency-scoped backend API plus deterministic compliance decision-support for Iowa Medicaid and HCBS workflows.
 
 This is **not legal advice**, does not determine Medicaid eligibility, and must not make autonomous clinical, payment, enrollment, employment, or adverse-benefit decisions.
 
@@ -13,6 +13,9 @@ This is **not legal advice**, does not determine Medicaid eligibility, and must 
 - Human approval is mandatory for every outcome.
 - Versioned Iowa rules and authority links.
 - Bearer authentication, constant-time comparison, body-size limits, and `no-store` responses.
+- Tenant isolation on every inquiry and audit operation.
+- Role-based access and optimistic concurrency for updates.
+- PostgreSQL row-level-security migration for production storage.
 
 ## Run
 
@@ -21,7 +24,7 @@ Requires Node.js 20 or later and no third-party packages.
 ```bash
 cp .env.example .env
 # Load the variables using your deployment secret manager; do not commit .env.
-CAREFLOW_AGENT_API_KEY="a-long-random-secret-of-at-least-32-characters" npm start
+CAREFLOW_AUTH_SECRET="a-long-random-secret-of-at-least-32-characters" npm start
 ```
 
 The service binds to `127.0.0.1:8787` by default. Put it behind an authenticated TLS gateway in production.
@@ -30,7 +33,12 @@ The service binds to `127.0.0.1:8787` by default. Put it behind an authenticated
 
 - `GET /health` ? unauthenticated liveness only.
 - `GET /v1/rules` ? authenticated versioned rule catalog.
-- `POST /v1/evaluations` ? authenticated evaluation.
+- `POST /v1/compliance/evaluations` ? authenticated evaluation.
+- `GET|POST /v1/inquiries` ? tenant-scoped intake collection.
+- `GET|PATCH /v1/inquiries/{id}` ? tenant-scoped inquiry workflow; PATCH requires the current version in `If-Match`.
+- `GET /v1/audit-events` ? compliance/admin audit view.
+
+See [docs/openapi.yaml](docs/openapi.yaml) for the machine-readable contract. Access tokens are HS256 JWTs with `sub`, `agencyId`, `roles`, `iat`, and `exp` claims and a 15-minute lifetime. In production, issue them through the organization's identity provider or an authentication gateway; the helper in `src/auth.js` exists for testing and trusted server-side issuance.
 
 Example facts (use synthetic data in development):
 
@@ -46,7 +54,9 @@ Example facts (use synthetic data in development):
 
 ## CareFlow integration contract
 
-The deployed CareFlow dashboard currently has no discoverable API. When its backend is available, it should map internal records to the facts above, call this service server-to-server, and store only the returned fingerprint, ruleset version, decision, finding IDs, reviewer, and final disposition. Do not send names, dates of birth, Medicaid identifiers, diagnoses, clinical notes, or free text unless counsel and the security/privacy team approve a documented necessity.
+The dashboard should call this API through a same-origin gateway, send the access token in `Authorization: Bearer`, and use the returned inquiry `version` as `If-Match` on updates. The intake API intentionally rejects unknown fields such as diagnoses and clinical notes. Store only the compliance fingerprint, ruleset version, decision, finding IDs, reviewer, and final disposition unless counsel and the security/privacy team approve a documented necessity.
+
+The default `MemoryStore` is development-only. Production deployments must implement the same repository interface against PostgreSQL using `migrations/001_initial.sql`, set `app.agency_id` inside every transaction, and connect with a database role that cannot bypass row-level security.
 
 Before production use, complete a HIPAA security risk analysis, determine covered-entity/business-associate roles, execute required agreements, establish retention and incident-response policies, conduct Iowa counsel review, and validate each rule against the provider type, waiver, MCO contract, and current manuals.
 
