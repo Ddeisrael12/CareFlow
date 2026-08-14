@@ -1,0 +1,120 @@
+openapi: 3.1.0
+info:
+  title: CareFlow Iowa API
+  version: 0.2.0
+  description: Agency-scoped intake, audit, and Medicaid compliance decision-support API. Human approval is always required.
+servers:
+  - url: https://api.example.invalid
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      operationId: health
+      responses:
+        '200': { description: Service is healthy }
+  /v1/rules:
+    get:
+      operationId: listRules
+      responses:
+        '200': { description: Active versioned ruleset }
+  /v1/compliance/evaluations:
+    post:
+      operationId: evaluateCompliance
+      x-required-roles: [admin, compliance, case_manager]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComplianceFacts' }
+      responses:
+        '200': { description: Decision-support result; human approval remains mandatory }
+  /v1/inquiries:
+    get:
+      operationId: listInquiries
+      x-required-roles: [admin, intake, case_manager, compliance]
+      parameters:
+        - { in: query, name: status, schema: { type: string, enum: [new, contacted, assessment, closed] } }
+        - { in: query, name: cursor, schema: { type: string } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200': { description: Agency-scoped inquiry page }
+    post:
+      operationId: createInquiry
+      x-required-roles: [admin, intake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InquiryInput' }
+      responses:
+        '201': { description: Inquiry created }
+        '422': { description: Invalid or unsupported fields }
+  /v1/inquiries/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getInquiry
+      x-required-roles: [admin, intake, case_manager, compliance]
+      responses:
+        '200': { description: Agency-scoped inquiry }
+        '404': { description: Not found in caller agency }
+    patch:
+      operationId: updateInquiry
+      x-required-roles: [admin, intake, case_manager]
+      parameters:
+        - { in: header, name: If-Match, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InquiryPatch' }
+      responses:
+        '200': { description: Inquiry updated }
+        '409': { description: Version conflict }
+        '428': { description: If-Match required }
+  /v1/audit-events:
+    get:
+      operationId: listAuditEvents
+      x-required-roles: [admin, compliance]
+      responses:
+        '200': { description: Agency-scoped audit events }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    InquiryInput:
+      type: object
+      additionalProperties: false
+      required: [firstName, lastName, county, serviceInterest, source]
+      properties:
+        firstName: { type: string }
+        lastName: { type: string }
+        county: { type: string }
+        serviceInterest: { type: string }
+        source: { type: string }
+        waiverStatus: { type: string }
+        callbackPreference: { type: string }
+        status: { type: string, enum: [new, contacted, assessment, closed] }
+    InquiryPatch:
+      allOf: [{ $ref: '#/components/schemas/InquiryInput' }]
+      required: []
+    ComplianceFacts:
+      type: object
+      additionalProperties: true
+      required: [jurisdiction, provider, service, privacy, security]
+      properties:
+        jurisdiction: { const: IA }
+        provider:
+          type: object
+          properties: { medicaidEnrolled: { type: boolean }, exclusionChecked: { type: boolean } }
+        service:
+          type: object
+          properties: { authorizationVerified: { type: boolean }, documentationComplete: { type: boolean } }
+        privacy:
+          type: object
+          properties: { minimumNecessary: { type: boolean } }
+        security:
+          type: object
+          properties: { authorizedAccess: { type: boolean }, auditContextPresent: { type: boolean } }
